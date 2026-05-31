@@ -473,6 +473,7 @@
   "trail-not-in-list": "Trail gehört zu keiner Liste.",
   "trail-not-shared": "Mit niemandem geteilt",
   "trail-saved-successfully": "Route gespeichert",
+  "uploading-photo-progress": "Bild {current} von {total} wird hochgeladen…",
   "trail-merge-complete": "{success} Routen-Verknüpfungen abgeschlossen.",
   "trail-merge-complete-with-errors": "{success} Routen-Verknüpfungen abgeschlossen, {errors} fehlgeschlagen.",
   "trail-merge-summary": "Verbleibend {remaining} - Verarbeitet {processed}/{total}",

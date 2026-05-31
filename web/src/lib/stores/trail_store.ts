@@ -258,7 +258,7 @@ export async function trails_create(trail: Trail, photos: File[], gpx: File | Bl
 
 }
 
-export async function trails_update(oldTrail: Trail, newTrail: Trail, photos?: File[], gpx?: File | Blob | null, exclude?: (keyof Trail)[]) {
+export async function trails_update(oldTrail: Trail, newTrail: Trail, photos?: File[], gpx?: File | Blob | null, exclude?: (keyof Trail)[], onPhotoProgress?: (current: number, total: number) => void) {
     newTrail.author = oldTrail.author
 
     const waypointUpdates = compareObjectArrays<Waypoint>(oldTrail.expand?.waypoints_via_trail ?? [], newTrail.expand?.waypoints_via_trail ?? []);
@@ -345,9 +345,12 @@ export async function trails_update(oldTrail: Trail, newTrail: Trail, photos?: F
 
     // Step 2: upload each new photo in its own small request.
     if (photos && photos.length) {
-        for (const photo of photos) {
+        const total = photos.length;
+        for (let i = 0; i < total; i++) {
+            onPhotoProgress?.(i + 1, total);
+
             const photoFormData = new FormData();
-            photoFormData.append("photos+", photo);
+            photoFormData.append("photos+", photos[i]);
 
             const photoResp = await fetch(`/api/v1/trail/form/${newTrail.id}`, {
                 method: 'POST',

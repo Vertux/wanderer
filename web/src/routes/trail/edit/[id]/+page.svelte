@@ -120,6 +120,9 @@
     let markTrailAsCompletedModal: ConfirmModal;
 
     let loading = $state(false);
+    let photoUploadProgress = $state<{ current: number; total: number } | null>(
+        null,
+    );
 
     let editingBasicInfo: boolean = $state(false);
 
@@ -258,10 +261,15 @@
                         form as Trail,
                         photoFiles,
                         gpxFile,
+                        undefined,
+                        (current, total) => {
+                            photoUploadProgress = { current, total };
+                        },
                     );
                     setFields(updatedTrail);
                 }
                 photoFiles = [];
+                photoUploadProgress = null;
 
                 savedAtLeastOnce = true;
                 show_toast({
@@ -279,6 +287,7 @@
                 });
             } finally {
                 loading = false;
+                photoUploadProgress = null;
             }
         },
     });
@@ -1774,6 +1783,16 @@
             extraClasses="mb-2"
             {loading}>{$_("save-trail")}</Button
         >
+        {#if photoUploadProgress}
+            <p class="text-sm text-center text-gray-500" aria-live="polite">
+                {$_("uploading-photo-progress", {
+                    values: {
+                        current: photoUploadProgress.current,
+                        total: photoUploadProgress.total,
+                    },
+                })}
+            </p>
+        {/if}
     </form>
     <div class="relative">
         {#if drawingActive}
