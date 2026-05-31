@@ -1,7 +1,8 @@
 package hooks
 
 import (
-	"log"
+	"context"
+	"fmt"
 	"pocketbase/federation"
 	"pocketbase/util"
 	"time"
@@ -101,10 +102,12 @@ func DeleteTrailHandler(client meilisearch.ServiceManager) func(e *core.RecordEv
 			return err
 		}
 
-		interval := 500 * time.Millisecond
-		_, err = client.WaitForTask(task.TaskUID, interval)
-		if err != nil {
-			log.Fatalf("Error waiting for task completion: %v", err)
+		// Cap the wait so a stalled Meilisearch can't block the trail delete
+		// indefinitely (previously log.Fatalf which crashed the server).
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := client.WaitForTaskWithContext(ctx, task.TaskUID, 500*time.Millisecond); err != nil {
+			e.App.Logger().Warn(fmt.Sprintf("meilisearch delete trail: wait timed out or failed (index will catch up): %v", err))
 		}
 
 		err = federation.CreateTrailDeleteActivity(e.App, e.Record)

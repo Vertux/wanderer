@@ -2,6 +2,7 @@ package util
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -365,10 +366,12 @@ func UpdateTrail(app core.App, r *core.Record, author *core.Record, client meili
 		return err
 	}
 
-	interval := 500 * time.Millisecond
-	_, err = client.WaitForTask(task.TaskUID, interval)
-	if err != nil {
-		return fmt.Errorf("meilisearch update trail: error waiting for task completion: %v", err)
+	// Cap the wait so a stalled Meilisearch can't block the trail save
+	// indefinitely - the index will catch up asynchronously if it lags.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := client.WaitForTaskWithContext(ctx, task.TaskUID, 500*time.Millisecond); err != nil {
+		app.Logger().Warn(fmt.Sprintf("meilisearch update trail: wait timed out or failed (index will catch up): %v", err))
 	}
 
 	return nil
