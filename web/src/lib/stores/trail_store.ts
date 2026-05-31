@@ -315,16 +315,16 @@ export async function trails_update(oldTrail: Trail, newTrail: Trail, photos?: F
         newTrail.tags = newTrail.tags.filter(t => t != tag.id);
     }
 
+    const expand = "category,waypoints_via_trail,summit_logs_via_trail,trail_share_via_trail,tags";
+
+    // Step 1: trail metadata + gpx + photo deletions. New photos are sent
+    // separately below, one per request - bundling them all into one big
+    // multipart triggers reverse-proxy body/timeout limits (e.g. Pangolin
+    // tunnel cuts >~20 MB uploads with no proxy log).
     const formData = objectToFormData(newTrail, ["expand", ...(exclude ?? [])])
 
     if (gpx) {
         formData.append("gpx", gpx);
-    }
-
-    if (photos) {
-        for (const photo of photos) {
-            formData.append("photos+", photo)
-        }
     }
 
     const deletedPhotos = oldTrail.photos.filter(oldPhoto => !newTrail.photos.find(newPhoto => newPhoto === oldPhoto));
@@ -333,10 +333,7 @@ export async function trails_update(oldTrail: Trail, newTrail: Trail, photos?: F
         formData.append("photos-", deletedPhoto.replace(/^.*[\\/]/, ''));
     }
 
-
-    let r = await fetch(`/api/v1/trail/form/${newTrail.id}?` + new URLSearchParams({
-        expand: "category,waypoints_via_trail,summit_logs_via_trail,trail_share_via_trail,tags",
-    }), {
+    let r = await fetch(`/api/v1/trail/form/${newTrail.id}`, {
         method: 'POST',
         body: formData,
     })
@@ -346,8 +343,30 @@ export async function trails_update(oldTrail: Trail, newTrail: Trail, photos?: F
         throw new APIError(r.status, response.message, response.detail)
     }
 
+    // Step 2: upload each new photo in its own small request.
+    if (photos && photos.length) {
+        for (const photo of photos) {
+            const photoFormData = new FormData();
+            photoFormData.append("photos+", photo);
 
-    let model: Trail = await r.json();
+            const photoResp = await fetch(`/api/v1/trail/form/${newTrail.id}`, {
+                method: 'POST',
+                body: photoFormData,
+            });
+            if (!photoResp.ok) {
+                const errResp = await photoResp.json();
+                throw new APIError(photoResp.status, errResp.message, errResp.detail);
+            }
+        }
+    }
+
+    // Step 3: re-fetch the fully expanded trail for the UI to render.
+    const finalResp = await fetch(`/api/v1/trail/${newTrail.id}?` + new URLSearchParams({ expand }));
+    if (!finalResp.ok) {
+        const response = await finalResp.json();
+        throw new APIError(finalResp.status, response.message, response.detail);
+    }
+    let model: Trail = await finalResp.json();
 
     for (const log of model.expand?.summit_logs_via_trail ?? []) {
         if (!log.expand) {
